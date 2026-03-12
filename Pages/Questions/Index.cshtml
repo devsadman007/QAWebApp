@@ -1,0 +1,47 @@
+@page
+@model QAWebApp.Pages.Questions.QuestionsIndexModel
+@{ ViewData["Title"] = "All Questions"; }
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">All Questions <span class="text-muted fs-6">(@Model.Questions.Count)</span></h4>
+  <a href="/Questions/Ask" class="btn btn-warning fw-bold" id="askBtn" style="display:none">Ask Question</a>
+</div>
+
+<form method="get" class="d-flex gap-2 mb-4">
+  <input type="text" class="form-control" name="search" value="@Model.Search" placeholder="Search questions…">
+  <input type="hidden" name="tag" value="@Model.Tag">
+  <button class="btn btn-outline-primary">Search</button>
+  @if (!string.IsNullOrEmpty(Model.Search) || !string.IsNullOrEmpty(Model.Tag))
+  { <a href="/Questions" class="btn btn-outline-secondary">Clear</a> }
+</form>
+
+@if (!string.IsNullOrEmpty(Model.Tag))
+{ <div class="mb-3">Filtering by tag: <span class="tag-badge">@Model.Tag</span></div> }
+
+@if (!Model.Questions.Any())
+{
+  <div class="card p-4 text-center text-muted">No questions found.</div>
+}
+@foreach (var q in Model.Questions)
+{
+  <div class="card p-3">
+    <div class="d-flex gap-3">
+      <div class="stat-box text-muted small">
+        <div class="fw-bold text-dark">@q.VoteCount</div><div>votes</div>
+        <div class="fw-bold text-dark mt-1 @(q.Answers.Any(a => a.IsAccepted) ? "text-success" : "")">@q.Answers.Count</div>
+        <div>answers</div>
+      </div>
+      <div class="flex-grow-1">
+        <div class="question-title mb-1"><a href="/Questions/Details?id=@q.Id">@q.Title</a></div>
+        <div>@foreach (var t in q.Tags) { <a class="tag-badge" href="/Questions?tag=@t.Name">@t.Name</a> }</div>
+        <div class="small text-muted mt-1">asked @q.CreatedAt.ToString("MMM dd, yyyy") by <strong>@q.User.Username</strong></div>
+      </div>
+    </div>
+  </div>
+}
+
+@section Scripts {
+<script>
+if (isLoggedIn()) document.getElementById('askBtn').style.display = 'inline-block';
+</script>
+}

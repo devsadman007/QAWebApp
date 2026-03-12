@@ -1,0 +1,42 @@
+@page
+@model QAWebApp.Pages.LoginModel
+@{ ViewData["Title"] = "Login"; }
+
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <div class="card p-4">
+      <h4 class="mb-3">Login</h4>
+      <div id="errMsg" class="alert alert-danger d-none"></div>
+      <div class="mb-3">
+        <label class="form-label">Username or Email</label>
+        <input type="text" class="form-control" id="usernameOrEmail" placeholder="demo">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Password</label>
+        <input type="password" class="form-control" id="password" placeholder="Demo@123">
+      </div>
+      <button class="btn btn-primary w-100" onclick="doLogin()">Login</button>
+      <p class="text-center mt-3 mb-0 small">No account? <a href="/Register">Register here</a></p>
+      <p class="text-center mt-2 mb-0 small text-muted">Demo: <strong>demo</strong> / <strong>Demo@123</strong></p>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
+<script>
+async function doLogin() {
+    const err = document.getElementById('errMsg');
+    err.classList.add('d-none');
+    const res = await api('POST', '/api/auth/login', {
+        usernameOrEmail: document.getElementById('usernameOrEmail').value,
+        password:        document.getElementById('password').value
+    });
+    if (!res) return;
+    const data = await res.json();
+    if (!res.ok) { err.textContent = data.message; err.classList.remove('d-none'); return; }
+    saveAuth(data.token, data.user);
+    window.location.href = '/';
+}
+document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+</script>
+}

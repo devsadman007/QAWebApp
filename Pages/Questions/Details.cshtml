@@ -1,0 +1,321 @@
+@page
+@model QAWebApp.Pages.Questions.DetailsModel
+@{ ViewData["Title"] = Model.Question?.Title ?? "Question"; }
+
+@if (Model.Question == null)
+{
+  <div class="alert alert-danger">Question not found.</div>
+}
+else
+{
+  var q = Model.Question;
+  <div>
+    <!-- ═══ QUESTION ═══════════════════════════════════════════════════════ -->
+    <div class="card p-4 mb-4">
+      <!-- VIEW mode -->
+      <div id="q-view">
+        <h3>@q.Title</h3>
+        <div class="text-muted small mb-3">
+          Asked @q.CreatedAt.ToString("MMM dd, yyyy") by <strong>@q.User.Username</strong>
+          &nbsp;·&nbsp; @q.ViewCount views &nbsp;·&nbsp; @q.VoteCount votes
+          @if (q.UpdatedAt.HasValue) { <span>&nbsp;·&nbsp; edited @q.UpdatedAt.Value.ToString("MMM dd")</span> }
+        </div>
+        <div class="d-flex gap-3">
+          <div class="vote-col">
+            <button onclick="vote(@q.Id, null, 1)" title="Upvote">▲</button>
+            <strong id="qVotes">@q.VoteCount</strong>
+            <button onclick="vote(@q.Id, null, -1)" title="Downvote">▼</button>
+          </div>
+          <div class="flex-grow-1">
+            <p style="white-space:pre-wrap">@q.Body</p>
+            <div class="mb-2">@foreach (var t in q.Tags) { <a class="tag-badge" href="/Questions?tag=@t.Name">@t.Name</a> }</div>
+            <!-- Owner actions -->
+            <div id="q-actions" data-owner="@q.UserId" style="display:none" class="mb-2">
+              <button class="btn btn-sm btn-outline-secondary me-1" onclick="startEditQ()">✏️ Edit</button>
+              <button class="btn btn-sm btn-outline-danger" onclick="deleteQ(@q.Id)">🗑️ Delete</button>
+            </div>
+            <!-- Comments on question -->
+            <div class="border-top mt-3 pt-2" id="q-comments">
+              @foreach (var c in q.Comments)
+              {
+                <div class="d-flex justify-content-between py-1 border-bottom" id="crow-@c.Id">
+                  <span><span id="cbody-@c.Id">@c.Body</span> – <strong>@c.User.Username</strong> <small class="text-muted">@c.CreatedAt.ToString("MMM dd")</small></span>
+                  <span id="cact-@c.Id" data-owner="@c.UserId" style="display:none">
+                    <button class="btn btn-link btn-sm p-0" onclick="startEditC(@c.Id)">✏️</button>
+                    <button class="btn btn-link btn-sm p-0 text-danger" onclick="deleteC(@c.Id)">✕</button>
+                  </span>
+                </div>
+                <div id="cedit-@c.Id" style="display:none" class="py-1">
+                  <input class="form-control form-control-sm mb-1" id="ceditval-@c.Id" value="@c.Body">
+                  <button class="btn btn-sm btn-primary me-1" onclick="saveC(@c.Id)">Save</button>
+                  <button class="btn btn-sm btn-secondary" onclick="cancelEditC(@c.Id)">Cancel</button>
+                </div>
+              }
+            </div>
+            <button id="q-comment-btn" class="btn btn-link btn-sm text-muted p-0 mt-1" style="display:none"
+                    onclick="this.style.display='none';document.getElementById('q-comment-form').style.display='block'">+ Add comment</button>
+            <div id="q-comment-form" style="display:none" class="mt-2 d-flex gap-2">
+              <input class="form-control form-control-sm" id="q-comment-text" placeholder="Write a comment…" maxlength="600">
+              <button class="btn btn-sm btn-primary" onclick="addComment(@q.Id, null)">Post</button>
+              <button class="btn btn-sm btn-secondary" onclick="this.parentElement.style.display='none';document.getElementById('q-comment-btn').style.display='inline'">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- EDIT mode (hidden by default) -->
+      <div id="q-edit" style="display:none">
+        <div class="mb-2"><label class="form-label">Title</label><input class="form-control" id="eq-title" value="@q.Title"></div>
+        <div class="mb-2"><label class="form-label">Body</label><textarea class="form-control" id="eq-body" rows="8">@q.Body</textarea></div>
+        <div class="mb-2"><label class="form-label">Tags</label><input class="form-control" id="eq-tags" value="@string.Join(", ", q.Tags.Select(t => t.Name))"></div>
+        <div id="eq-err" class="alert alert-danger d-none"></div>
+        <button class="btn btn-primary me-1" onclick="saveQ(@q.Id)">Save</button>
+        <button class="btn btn-secondary" onclick="cancelEditQ()">Cancel</button>
+      </div>
+    </div>
+
+    <!-- ═══ ANSWERS ════════════════════════════════════════════════════════ -->
+    <h5 class="mb-3">@q.Answers.Count Answer(s)</h5>
+
+    @foreach (var a in q.Answers)
+    {
+      <div class="card p-3 mb-3 @(a.IsAccepted ? "accepted-answer" : "")" id="acard-@a.Id">
+        <div class="d-flex gap-3">
+          <div class="vote-col">
+            <button onclick="vote(null, @a.Id, 1)">▲</button>
+            <strong id="aVotes-@a.Id">@a.VoteCount</strong>
+            <button onclick="vote(null, @a.Id, -1)">▼</button>
+            <!-- Accept button: only question owner sees this -->
+            <button id="accept-@a.Id" data-qowner="@q.UserId" style="display:none"
+                    class="accepted-mark mt-1 btn btn-link p-0 @(a.IsAccepted ? "text-success" : "text-muted")"
+                    title="Accept this answer" onclick="acceptAnswer(@a.Id)">✓</button>
+            @if (a.IsAccepted) { <small class="text-success">Accepted</small> }
+          </div>
+          <div class="flex-grow-1">
+            <!-- VIEW mode -->
+            <div id="a-view-@a.Id">
+              <p style="white-space:pre-wrap" id="abody-@a.Id">@a.Body</p>
+              <div class="text-muted small mb-2">
+                answered @a.CreatedAt.ToString("MMM dd, yyyy") by <strong>@a.User.Username</strong>
+                @if (a.UpdatedAt.HasValue) { <span>· edited @a.UpdatedAt.Value.ToString("MMM dd")</span> }
+              </div>
+              <div id="a-actions-@a.Id" data-owner="@a.UserId" style="display:none" class="mb-2">
+                <button class="btn btn-sm btn-outline-secondary me-1" onclick="startEditA(@a.Id)">✏️ Edit</button>
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteA(@a.Id)">🗑️ Delete</button>
+              </div>
+              <!-- Comments on answer -->
+              <div class="border-top mt-2 pt-2" id="a-comments-@a.Id">
+                @foreach (var c in a.Comments)
+                {
+                  <div class="d-flex justify-content-between py-1 border-bottom" id="crow-@c.Id">
+                    <span><span id="cbody-@c.Id">@c.Body</span> – <strong>@c.User.Username</strong> <small class="text-muted">@c.CreatedAt.ToString("MMM dd")</small></span>
+                    <span id="cact-@c.Id" data-owner="@c.UserId" style="display:none">
+                      <button class="btn btn-link btn-sm p-0" onclick="startEditC(@c.Id)">✏️</button>
+                      <button class="btn btn-link btn-sm p-0 text-danger" onclick="deleteC(@c.Id)">✕</button>
+                    </span>
+                  </div>
+                  <div id="cedit-@c.Id" style="display:none" class="py-1">
+                    <input class="form-control form-control-sm mb-1" id="ceditval-@c.Id" value="@c.Body">
+                    <button class="btn btn-sm btn-primary me-1" onclick="saveC(@c.Id)">Save</button>
+                    <button class="btn btn-sm btn-secondary" onclick="cancelEditC(@c.Id)">Cancel</button>
+                  </div>
+                }
+              </div>
+              <button class="btn btn-link btn-sm text-muted p-0 mt-1 a-comment-btn" data-aid="@a.Id" style="display:none"
+                      onclick="showACommentForm(@a.Id, this)">+ Add comment</button>
+              <div id="ac-form-@a.Id" style="display:none" class="mt-2 d-flex gap-2">
+                <input class="form-control form-control-sm" id="ac-text-@a.Id" placeholder="Write a comment…" maxlength="600">
+                <button class="btn btn-sm btn-primary" onclick="addComment(null, @a.Id)">Post</button>
+                <button class="btn btn-sm btn-secondary" onclick="hideACommentForm(@a.Id)">Cancel</button>
+              </div>
+            </div>
+            <!-- EDIT mode for answer -->
+            <div id="a-edit-@a.Id" style="display:none">
+              <textarea class="form-control mb-2" id="ea-body-@a.Id" rows="6">@a.Body</textarea>
+              <div id="ea-err-@a.Id" class="alert alert-danger d-none"></div>
+              <button class="btn btn-primary me-1" onclick="saveA(@a.Id)">Save</button>
+              <button class="btn btn-secondary" onclick="cancelEditA(@a.Id)">Cancel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- ═══ POST ANSWER ════════════════════════════════════════════════════ -->
+    <div class="card p-4 mt-3" id="answerForm" style="display:none">
+      <h5>Your Answer</h5>
+      <div id="ans-err" class="alert alert-danger d-none"></div>
+      <textarea class="form-control mb-3" id="ansBody" rows="8" placeholder="Write your answer here…"></textarea>
+      <button class="btn btn-primary" onclick="postAnswer(@q.Id)">Post Answer</button>
+    </div>
+    <div id="login-prompt" class="alert alert-info mt-3" style="display:none">
+      <a href="/Login">Login</a> or <a href="/Register">Register</a> to post answers and comments.
+    </div>
+  </div>
+}
+
+@section Scripts {
+<script>
+const QOWNER = @(Model.Question?.UserId ?? 0);
+const QID    = @(Model.Question?.Id    ?? 0);
+
+document.addEventListener('DOMContentLoaded', () => {
+    const uid = getUserId();
+    const loggedIn = isLoggedIn();
+
+    if (loggedIn) {
+        document.getElementById('answerForm').style.display = 'block';
+        document.getElementById('q-comment-btn').style.display = 'inline';
+        document.querySelectorAll('.a-comment-btn').forEach(b => b.style.display = 'inline');
+
+        // Show edit/delete for question owner
+        const qa = document.getElementById('q-actions');
+        if (qa && parseInt(qa.dataset.owner) === uid) qa.style.display = 'block';
+
+        // Show edit/delete for answer owners
+        document.querySelectorAll('[id^="a-actions-"]').forEach(el => {
+            if (parseInt(el.dataset.owner) === uid) el.style.display = 'block';
+        });
+
+        // Show comment edit/delete for comment owners
+        document.querySelectorAll('[id^="cact-"]').forEach(el => {
+            if (parseInt(el.dataset.owner) === uid) el.style.display = 'inline';
+        });
+
+        // Show accept buttons only to question owner
+        if (uid === QOWNER) {
+            document.querySelectorAll('[id^="accept-"]').forEach(btn => btn.style.display = 'block');
+        }
+    } else {
+        document.getElementById('login-prompt').style.display = 'block';
+    }
+});
+
+// ── Vote ──────────────────────────────────────────────────────────────────────
+async function vote(qId, aId, type) {
+    if (!requireLogin()) return;
+    const res = await api('POST', '/api/vote', { questionId: qId, answerId: aId, type });
+    if (res && res.ok) location.reload();
+}
+
+// ── Accept answer ─────────────────────────────────────────────────────────────
+async function acceptAnswer(aId) {
+    const res = await api('POST', `/api/answers/${aId}/accept`);
+    if (res && res.ok) location.reload();
+    else if (res) { const d = await res.json(); alert(d.message); }
+}
+
+// ── Delete question ───────────────────────────────────────────────────────────
+async function deleteQ(qId) {
+    if (!confirm('Delete this question? All answers will also be deleted.')) return;
+    const res = await api('DELETE', `/api/questions/${qId}`);
+    if (res && res.ok) window.location.href = '/Questions';
+    else if (res) { const d = await res.json(); alert(d.message); }
+}
+
+// ── Edit question ─────────────────────────────────────────────────────────────
+function startEditQ()  { document.getElementById('q-view').style.display='none'; document.getElementById('q-edit').style.display='block'; }
+function cancelEditQ() { document.getElementById('q-edit').style.display='none'; document.getElementById('q-view').style.display='block'; }
+async function saveQ(qId) {
+    const err = document.getElementById('eq-err');
+    const res = await api('PUT', `/api/questions/${qId}`, {
+        title: document.getElementById('eq-title').value,
+        body:  document.getElementById('eq-body').value,
+        tags:  document.getElementById('eq-tags').value
+    });
+    if (res && res.ok) location.reload();
+    else if (res) { const d = await res.json(); err.textContent = d.message; err.classList.remove('d-none'); }
+}
+
+// ── Post answer ───────────────────────────────────────────────────────────────
+async function postAnswer(qId) {
+    const err = document.getElementById('ans-err');
+    const body = document.getElementById('ansBody').value.trim();
+    if (body.length < 10) { err.textContent = 'Answer must be at least 10 characters'; err.classList.remove('d-none'); return; }
+    err.classList.add('d-none');
+    const res = await api('POST', '/api/answers', { body, questionId: qId });
+    if (res && res.ok) location.reload();
+    else if (res) { const d = await res.json(); err.textContent = d.message; err.classList.remove('d-none'); }
+}
+
+// ── Edit answer ───────────────────────────────────────────────────────────────
+function startEditA(id)  { document.getElementById('a-view-'+id).style.display='none'; document.getElementById('a-edit-'+id).style.display='block'; }
+function cancelEditA(id) { document.getElementById('a-edit-'+id).style.display='none'; document.getElementById('a-view-'+id).style.display='block'; }
+async function saveA(id) {
+    const err = document.getElementById('ea-err-'+id);
+    const body = document.getElementById('ea-body-'+id).value.trim();
+    if (body.length < 10) { err.textContent = 'Answer must be at least 10 characters'; err.classList.remove('d-none'); return; }
+    const res = await api('PUT', `/api/answers/${id}`, { body });
+    if (res && res.ok) location.reload();
+    else if (res) { const d = await res.json(); err.textContent = d.message; err.classList.remove('d-none'); }
+}
+
+// ── Delete answer ─────────────────────────────────────────────────────────────
+async function deleteA(id) {
+    if (!confirm('Delete this answer?')) return;
+    const res = await api('DELETE', `/api/answers/${id}`);
+    if (res && res.ok) document.getElementById('acard-'+id)?.remove();
+    else if (res) { const d = await res.json(); alert(d.message); }
+}
+
+// ── Comments ──────────────────────────────────────────────────────────────────
+function showACommentForm(aId, btn) { btn.style.display='none'; document.getElementById('ac-form-'+aId).style.display='flex'; }
+function hideACommentForm(aId)      { document.getElementById('ac-form-'+aId).style.display='none'; }
+
+async function addComment(qId, aId) {
+    if (!requireLogin()) return;
+    const body = qId
+        ? document.getElementById('q-comment-text').value.trim()
+        : document.getElementById('ac-text-'+aId).value.trim();
+    if (body.length < 5) { alert('Comment must be at least 5 characters'); return; }
+
+    const res = await api('POST', '/api/comments', { body, questionId: qId, answerId: aId });
+    if (!res) return;
+    if (res.ok) {
+        const d = await res.json();
+        const uid = getUserId();
+        const html = `
+        <div class="d-flex justify-content-between py-1 border-bottom" id="crow-${d.commentId}">
+          <span><span id="cbody-${d.commentId}">${esc(d.body)}</span> – <strong>${esc(d.username)}</strong> <small class="text-muted">${d.createdAt}</small></span>
+          <span id="cact-${d.commentId}" data-owner="${d.userId}" style="display:inline">
+            <button class="btn btn-link btn-sm p-0" onclick="startEditC(${d.commentId})">✏️</button>
+            <button class="btn btn-link btn-sm p-0 text-danger" onclick="deleteC(${d.commentId})">✕</button>
+          </span>
+        </div>
+        <div id="cedit-${d.commentId}" style="display:none" class="py-1">
+          <input class="form-control form-control-sm mb-1" id="ceditval-${d.commentId}" value="${esc(d.body)}">
+          <button class="btn btn-sm btn-primary me-1" onclick="saveC(${d.commentId})">Save</button>
+          <button class="btn btn-sm btn-secondary" onclick="cancelEditC(${d.commentId})">Cancel</button>
+        </div>`;
+
+        if (qId) {
+            document.getElementById('q-comments').insertAdjacentHTML('beforeend', html);
+            document.getElementById('q-comment-text').value = '';
+            document.getElementById('q-comment-form').style.display = 'none';
+            document.getElementById('q-comment-btn').style.display = 'inline';
+        } else {
+            document.getElementById('a-comments-'+aId).insertAdjacentHTML('beforeend', html);
+            document.getElementById('ac-text-'+aId).value = '';
+            hideACommentForm(aId);
+        }
+    } else { const d = await res.json(); alert(d.message); }
+}
+
+function startEditC(id)  { document.getElementById('crow-'+id).style.display='none'; document.getElementById('cedit-'+id).style.display='block'; }
+function cancelEditC(id) { document.getElementById('cedit-'+id).style.display='none'; document.getElementById('crow-'+id).style.display='flex'; }
+
+async function saveC(id) {
+    const body = document.getElementById('ceditval-'+id).value.trim();
+    if (body.length < 5) { alert('Comment too short'); return; }
+    const res = await api('PUT', `/api/comments/${id}`, { body });
+    if (res && res.ok) { document.getElementById('cbody-'+id).textContent = body; cancelEditC(id); }
+    else if (res) { const d = await res.json(); alert(d.message); }
+}
+
+async function deleteC(id) {
+    if (!confirm('Delete this comment?')) return;
+    const res = await api('DELETE', `/api/comments/${id}`);
+    if (res && res.ok) { document.getElementById('crow-'+id)?.remove(); document.getElementById('cedit-'+id)?.remove(); }
+    else if (res) { const d = await res.json(); alert(d.message); }
+}
+</script>
+}

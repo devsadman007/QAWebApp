@@ -1,0 +1,45 @@
+@page
+@model QAWebApp.Pages.RegisterModel
+@{ ViewData["Title"] = "Register"; }
+
+<div class="row justify-content-center">
+  <div class="col-md-5">
+    <div class="card p-4">
+      <h4 class="mb-3">Create Account</h4>
+      <div id="errMsg" class="alert alert-danger d-none"></div>
+      <div class="mb-3">
+        <label class="form-label">Username</label>
+        <input type="text" class="form-control" id="username" placeholder="your_username">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Email</label>
+        <input type="email" class="form-control" id="email" placeholder="you@example.com">
+      </div>
+      <div class="mb-3">
+        <label class="form-label">Password (min 6 chars)</label>
+        <input type="password" class="form-control" id="password">
+      </div>
+      <button class="btn btn-primary w-100" onclick="doRegister()">Register</button>
+      <p class="text-center mt-3 mb-0 small">Already have an account? <a href="/Login">Login</a></p>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
+<script>
+async function doRegister() {
+    const err = document.getElementById('errMsg');
+    err.classList.add('d-none');
+    const res = await api('POST', '/api/auth/register', {
+        username: document.getElementById('username').value,
+        email:    document.getElementById('email').value,
+        password: document.getElementById('password').value
+    });
+    if (!res) return;
+    const data = await res.json();
+    if (!res.ok) { err.textContent = data.message || JSON.stringify(data); err.classList.remove('d-none'); return; }
+    saveAuth(data.token, data.user);
+    window.location.href = '/';
+}
+</script>
+}

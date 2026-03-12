@@ -1,0 +1,50 @@
+@page
+@model QAWebApp.Pages.Questions.AskModel
+@{ ViewData["Title"] = "Ask a Question"; }
+
+<div class="row justify-content-center">
+  <div class="col-md-9">
+    <h4 class="mb-3">Ask a Question</h4>
+    <div id="errMsg" class="alert alert-danger d-none"></div>
+    <div class="card p-4">
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Title <small class="text-muted">(be specific)</small></label>
+        <input type="text" class="form-control" id="title" placeholder="e.g. How do I sort a list in C#?" maxlength="300">
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Body <small class="text-muted">(describe your problem in detail)</small></label>
+        <textarea class="form-control" id="body" rows="10" placeholder="Explain your question…"></textarea>
+      </div>
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Tags <small class="text-muted">(comma-separated, e.g. csharp, aspnet)</small></label>
+        <input type="text" class="form-control" id="tags" placeholder="csharp, aspnet, sql">
+      </div>
+      <button class="btn btn-primary" onclick="submitQuestion()">Post Question</button>
+    </div>
+  </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (!isLoggedIn()) window.location.href = '/Login';
+});
+
+async function submitQuestion() {
+    const err = document.getElementById('errMsg');
+    err.classList.add('d-none');
+    const title = document.getElementById('title').value.trim();
+    const body  = document.getElementById('body').value.trim();
+    const tags  = document.getElementById('tags').value.trim();
+
+    if (title.length < 10) { err.textContent = 'Title must be at least 10 characters'; err.classList.remove('d-none'); return; }
+    if (body.length  < 20) { err.textContent = 'Body must be at least 20 characters';  err.classList.remove('d-none'); return; }
+
+    const res = await api('POST', '/api/questions', { title, body, tags });
+    if (!res) return;
+    const data = await res.json();
+    if (!res.ok) { err.textContent = data.message || 'Error posting question'; err.classList.remove('d-none'); return; }
+    window.location.href = '/Questions/Details?id=' + data.questionId;
+}
+</script>
+}
